@@ -23,11 +23,13 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { SettingNumber } from "./SettingNumber";
 import { AmllSettings } from "./AmllSettings";
+import { LocalLibrarySettings } from "./LocalLibrarySettings";
 import { QualityTagSettings } from "./QualityTagSettings";
 import {
   Settings2,
   Play,
   Captions,
+  Library,
   SlidersHorizontal,
   Info,
 } from "lucide-react";
@@ -53,8 +55,8 @@ import packageJson from "../../../package.json";
 const set = useSettingsStore.setState;
 
 /** 设置分类 */
-const sections = ["常规", "播放", "歌词", "其他", "关于"] as const;
-const sectionIcons = [Settings2, Play, Captions, SlidersHorizontal, Info];
+const sections = ["常规", "播放", "本地曲库", "歌词", "其他", "关于"] as const;
+const sectionIcons = [Settings2, Play, Library, Captions, SlidersHorizontal, Info];
 type SectionName = (typeof sections)[number];
 
 export interface SettingsContentProps {
@@ -491,6 +493,8 @@ const SettingsContent = ({ hideHeader = false }: SettingsContentProps) => {
               </SettingSection>
             </div>
           )}
+
+          {activeTab === "本地曲库" && <LocalLibrarySettings />}
 
           {/* 歌词 */}
           {activeTab === "歌词" && (

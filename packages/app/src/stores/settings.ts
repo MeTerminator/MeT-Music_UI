@@ -11,6 +11,10 @@ import type { IsolationRendererOptions, OptimizeLyricOptions, spring } from "@ap
 import { DEFAULT_DESKTOP_LYRIC_FALLBACK, normalizeDesktopLyricFallback } from "@/platform/desktop-lyric-color";
 import { NETEASE_LEVELS, configureLyricCache, normalizeLyricCacheDays, DEFAULT_LYRIC_CACHE_DAYS } from "@met/core";
 
+export const DEFAULT_LOCAL_LIBRARY_TIMEOUT = 1500;
+export const MIN_LOCAL_LIBRARY_TIMEOUT = 100;
+export const MAX_LOCAL_LIBRARY_TIMEOUT = 30_000;
+
 /**
  * 站点设置。沿用旧 siteSettings 持久化格式，并补齐播放器与 AMLL 可调参数。
  */
@@ -54,6 +58,10 @@ export interface SettingsState {
   playSearch: boolean;
   showPlaylistCount: boolean;
   useMusicCache: boolean;
+  localLibraryEnabled: boolean;
+  localLibraryApiUrl: string;
+  localLibraryPreferQuality: boolean;
+  localLibraryTimeoutMs: number;
   simulationPlaying: boolean;
   listenTogetherSyncThreshold: number;
   // 数量部分
@@ -140,6 +148,10 @@ export const defaultSettings: SettingsState = {
   playSearch: false,
   showPlaylistCount: true,
   useMusicCache: false,
+  localLibraryEnabled: false,
+  localLibraryApiUrl: "",
+  localLibraryPreferQuality: true,
+  localLibraryTimeoutMs: DEFAULT_LOCAL_LIBRARY_TIMEOUT,
   simulationPlaying: false,
   listenTogetherSyncThreshold: 300,
   loadSize: 100,
@@ -208,6 +220,11 @@ export const useSettingsStore = create<SettingsState>()(
         typeof rest.qualityTagsDefaultsVersion === "number" ? rest.qualityTagsDefaultsVersion : 0,
       );
       merged.qualityTagsDefaultsVersion = QUALITY_TAG_DEFAULTS_VERSION;
+      if (typeof merged.localLibraryApiUrl !== "string") merged.localLibraryApiUrl = "";
+      if (typeof merged.localLibraryEnabled !== "boolean") merged.localLibraryEnabled = current.localLibraryEnabled;
+      if (typeof merged.localLibraryPreferQuality !== "boolean") merged.localLibraryPreferQuality = current.localLibraryPreferQuality;
+      if (!Number.isFinite(merged.localLibraryTimeoutMs)) merged.localLibraryTimeoutMs = DEFAULT_LOCAL_LIBRARY_TIMEOUT;
+      merged.localLibraryTimeoutMs = Math.min(MAX_LOCAL_LIBRARY_TIMEOUT, Math.max(MIN_LOCAL_LIBRARY_TIMEOUT, merged.localLibraryTimeoutMs));
       merged.lyricCacheDays = normalizeLyricCacheDays(merged.lyricCacheDays);
       merged.desktopLyricFallbackColor = normalizeDesktopLyricFallback(merged.desktopLyricFallbackColor);
       for (const key of ["amllSpringY", "amllSpringScale", "amllIsolationOptions", "amllOptimizeOptions"] as const) {

@@ -382,3 +382,120 @@ test("网易云额外音质不可播放时提示无音源或回退", async ({ pa
   await expect(page.getByText("所选音质不可用，已使用可播放音质")).toBeVisible();
   await expect(trigger).toContainText("无损");
 });
+
+test("local library uses the exact HTTP endpoint, then prefers injected hooks and falls back on timeout", async ({ page }) => {
+  const { levels } = await setup(page);
+  const endpoint = "http://localhost:3000/library/resolve?instance=test";
+  const localUrl = "https://media.example.test/local/stream";
+  const requests: Record<string, unknown>[] = [];
+  let v1Url: URL | undefined;
+  page.on("request", (request) => {
+    if (request.url().includes("/song/url/v1")) v1Url = new URL(request.url());
+  });
+  await page.route(endpoint, (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().headers()["content-type"]).toBe("application/json");
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        use_local: true,
+        url: localUrl,
+        quality: { level: "SQ", label: "曲库无损", format: "wav" },
+      },
+    });
+  });
+
+  const editLibrary = async () => {
+    await page.getByRole("button", { name: "设置", exact: true }).first().click();
+    await page.getByRole("navigation", { name: "设置分类" })
+      .getByRole("button", { name: "本地曲库", exact: true }).click();
+  };
+  await editLibrary();
+  const apiInput = page.getByRole("textbox", { name: "本地曲库 API 地址" });
+  await expect(apiInput).toHaveAccessibleDescription(/只填.*完整 URL.*POST 的 JSON 请求体/);
+  await expect(page.getByText("v7.2.3", { exact: true })).toBeVisible();
+  await apiInput.fill(endpoint);
+  await page.getByRole("switch", { name: "启用本地曲库" }).click();
+  await page.getByRole("switch", { name: "优先播放本地音质" }).click();
+  const timeout = page.getByRole("spinbutton", { name: "本地曲库请求超时数值" });
+  await timeout.fill("200");
+  await timeout.press("Enter");
+  await page.getByText("接入文档", { exact: true }).click();
+  await expect(page.getByText(/window\.\$MeTMusic_LocalLibrary =/)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const audio = page.waitForRequest(localUrl);
+  await page.evaluate(async (url) => (await import(url)).initPlayer(false), engineUrl);
+  await audio;
+  const trigger = page.getByTestId("quality-trigger-bar");
+  await expect(trigger).toHaveText("本地");
+  await expect.poll(async () => (await state(page)).quality?.localLibraryQuality?.label).toBe("曲库无损");
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({
+    platform: "qq",
+    id: v1Url?.searchParams.get("id"),
+    level: v1Url?.searchParams.get("level"),
+    audio_api: 2,
+    codecs: v1Url?.searchParams.get("codecs"),
+    timestamp: Number(v1Url?.searchParams.get("timestamp")),
+    prefer_local_quality: false,
+    code: 200,
+    data: [expect.objectContaining({
+      url: "https://media.example.test/SQ.wav",
+      track_info: expect.objectContaining({ available_qualities: ["HQ", "SQ", "RS", "DTS"] }),
+    })],
+  });
+  expect(await page.evaluate(() => {
+    const status = (window as any).__debugStores.status;
+    return status.getState().playbackResponse;
+  })).toEqual({ code: requests[0].code, data: requests[0].data });
+
+  await editLibrary();
+  await page.evaluate(() => {
+    window.$MeTMusic_LocalLibrary = (payload, signal) => {
+      document.body.setAttribute("data-library-platform", payload.platform);
+      signal.addEventListener("abort", () => document.body.setAttribute("data-library-aborted", "true"));
+      return new Promise(() => {});
+    };
+  });
+  await expect(apiInput).toBeDisabled();
+  await expect(page.getByText(/接入方式：Hook注入/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => (window as any).__debugStores.status.getState().playLoading)).toBe(false);
+  await seek(page, 24);
+  await trigger.click();
+  await expect(page.getByText("曲库无损", { exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "极高 MP3 320", exact: true }).click();
+  await expect(trigger).toHaveText("HQ");
+  await expect.poll(async () => (await state(page)).quality?.switching).toBe(false);
+  expect((await state(page)).seek).toBeCloseTo(24, 1);
+  expect(levels.at(-1)).toBe("HQ");
+  expect(requests).toHaveLength(1);
+  await expect(page.locator("body")).toHaveAttribute("data-library-aborted", "true");
+  await expect(page.locator("body")).toHaveAttribute("data-library-platform", "qq");
+
+  await editLibrary();
+  await page.evaluate(() => { window.$MeTMusic_LocalLibrary = undefined; });
+  await expect(apiInput).toBeEnabled();
+  await expect(apiInput).toHaveValue(endpoint);
+});
+
+
+test("the shared local library Hook receives the NetEase platform", async ({ page }) => {
+  await setup(page, false, true, true);
+  const localUrl = "https://media.example.test/netease-local.wav";
+  await page.evaluate((url) => {
+    (window as any).__debugStores.settings.setState({ localLibraryEnabled: true });
+    window.$MeTMusic_LocalLibrary = (request) => {
+      document.body.setAttribute("data-library-platform", request.platform);
+      return request.platform === "netease"
+        ? { use_local: true, url, quality: { level: "lossless" } }
+        : { use_local: false };
+    };
+  }, localUrl);
+  const audio = page.waitForRequest(localUrl);
+  await page.evaluate(async (url) => (await import(url)).initPlayer(false), engineUrl);
+  await audio;
+  await expect(page.getByTestId("quality-trigger-bar")).toHaveText("本地");
+  await expect(page.locator("body")).toHaveAttribute("data-library-platform", "netease");
+});

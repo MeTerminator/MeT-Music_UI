@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { PlayTimeData, PlaybackQualityState } from "@met/core";
+import type { PlayTimeData, PlaybackQualityState, PlaybackResponse } from "@met/core";
 import { legacyStorage } from "./persist";
 
 /**
@@ -17,6 +17,7 @@ export type LyricViewMode = "hidden" | "both" | "only";
  */
 export interface StatusStoreState {
   playbackQuality: PlaybackQualityState | null;
+  playbackResponse: PlaybackResponse | null;
   asideMenuCollapsed: boolean;
   /**
    * 桌面左侧栏是否展开为完整菜单(展开后与窄屏抽屉同一形态)。
@@ -80,6 +81,7 @@ export const useStatusStore = create<StatusStoreState>()(
   persist(
     (): StatusStoreState => ({
       playbackQuality: null,
+      playbackResponse: null,
       asideMenuCollapsed: false,
       asideMenuExpanded: false,
       searchInputFocus: false,

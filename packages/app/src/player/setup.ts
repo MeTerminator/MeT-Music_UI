@@ -33,6 +33,7 @@ import { decodeNacUrl } from "./nac/prepare";
 import { supportedQQCodecs } from "./qq-codecs";
 import { decodeSpatialUrl, preferSoftwareFlac, supportedSpatialCodecs } from "./spatial/prepare";
 import { unlockPcmAudio } from "./nac/stream-audio";
+import { getLocalLibraryLookup } from "./local-library";
 import { broadcastHook } from "@/host";
 
 /** UI 反馈(sonner toast;fatal 用原生 confirm 兜底) */
@@ -92,6 +93,7 @@ export const setupPlayer = (): void => {
     media: webMediaSession,
     env: {
       supportedQQCodecs,
+      localLibraryLookup: getLocalLibraryLookup,
       setTitle: (title) => {
         document.title = title;
       },

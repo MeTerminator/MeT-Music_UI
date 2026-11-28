@@ -13,17 +13,33 @@ export const getSongUrl = async (
   level: string = "standard",
   platform: Platform = "qq",
   codecs?: readonly string[],
-): Promise<ApiResponseFor<"/song/url/v1">> => {
-  const res = await request("GET", "/song/url/v1", {
-    platform,
-    id,
-    level,
-    audio_api: 2,
-    ...(platform === "qq" && codecs ? { codecs: codecs.join(",") } : {}),
-    timestamp: new Date().getTime(),
-  });
-  return res;
-};
+  timestamp?: number,
+): Promise<ApiResponseFor<"/song/url/v1">> =>
+  request("GET", "/song/url/v1", { ...songUrlParams(id, level, platform, codecs, timestamp) });
+
+export interface SongUrlParams {
+  id: number | string;
+  level: string;
+  platform: Platform;
+  audio_api: 2;
+  codecs?: string;
+  timestamp: number;
+}
+
+export const songUrlParams = (
+  id: number | string,
+  level: string,
+  platform: Platform,
+  codecs?: readonly string[],
+  timestamp = Date.now(),
+): SongUrlParams => ({
+  platform,
+  id,
+  level,
+  audio_api: 2,
+  ...(platform === "qq" && codecs ? { codecs: codecs.join(",") } : {}),
+  timestamp,
+});
 
 /**
  * 获取指定音乐的歌词

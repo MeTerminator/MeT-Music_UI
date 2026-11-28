@@ -1,3 +1,5 @@
+import type { PlaybackResponse } from "../api/contracts";
+import type { LocalLibraryLookup, LocalLibraryQuality } from "./local-library";
 import type { SpatialCodec } from "../qq-qualities";
 /**
  * 播放引擎的依赖注入边界。
@@ -44,11 +46,13 @@ export interface PlaybackQualityState {
   availableLevels: string[] | null;
   overrideLevel: string | null;
   switching: boolean;
+  localLibraryQuality?: LocalLibraryQuality;
 }
 
 export interface StatusState {
   /** Runtime only: actual resource and one-play quality override; never persisted. */
   playbackQuality?: PlaybackQualityState | null;
+  playbackResponse?: PlaybackResponse | null;
   playState: boolean;
   /** 音频正在跳转或等待数据；保留 playState 表示用户的播放意图。 */
   playBuffering?: boolean;
@@ -165,6 +169,7 @@ export interface PlayerAudio {
 }
 
 export interface PlayerEnv {
+  localLibraryLookup?(): LocalLibraryLookup | undefined;
   supportedQQCodecs?(): string[];
   /** Safari 原生 FLAC seek 的媒体时钟可能与实际样本失步。 */
   preferSoftwareFlac?(): boolean;

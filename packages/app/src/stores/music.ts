@@ -63,7 +63,7 @@ useMusicStore.subscribe((state, previous) => {
       playSongLyric: emptyLyric(),
       playSongLyricStatus: "loading",
     });
-    useStatusStore.setState({ playSongLyricIndex: -1, playbackQuality: null });
+    useStatusStore.setState({ playSongLyricIndex: -1, playbackQuality: null, playbackResponse: null });
   }
 });
 

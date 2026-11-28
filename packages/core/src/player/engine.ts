@@ -32,7 +32,9 @@ import { Howl, Howler } from "howler";
 import { seekPlayer } from "./seek";
 import type { CoverSize, Song } from "../types/song";
 import { emptyLyric, songIdentityKey } from "../types/song";
-import { getSongUrl, getSongLyric, getAMttmlLyric } from "../api/song";
+import { getSongUrl, songUrlParams, getSongLyric, getAMttmlLyric } from "../api/song";
+import type { PlaybackItem, PlaybackResponse } from "../api/contracts";
+import type { LocalLibraryQuality } from "./local-library";
 import { getMusicUrl } from "../api/extra";
 import { parseLyric } from "../lyrics/parse";
 import { applyProfanityUncensor } from "../lyrics/profanity";
@@ -49,6 +51,7 @@ import type {
 let player: PlayerAudio | null = null;
 let currentPlayId = 0;
 let qualitySwitchController: AbortController | null = null;
+let playbackLookupController: AbortController | null = null;
 let currentResource: {
   songKey: string;
   url: string;
@@ -68,8 +71,10 @@ let deps: PlayerDeps;
 
 /** 注入引擎依赖;应用层启动时调用一次(必须先于任何播放操作) */
 export const configurePlayer = (d: PlayerDeps): void => {
+  ++currentPlayId;
   qualitySwitchController?.abort();
   qualitySwitchController = null;
+  playbackLookupController?.abort();
   currentResource = null;
   deps = d;
 };
@@ -186,8 +191,10 @@ export const initPlayer = async (playNow = false): Promise<boolean | void> => {
   console.log("[engine] initPlayer called with playNow =", playNow);
   qualitySwitchController?.abort();
   qualitySwitchController = null;
+  playbackLookupController?.abort();
   currentResource = null;
   deps.status().playbackQuality = null;
+  deps.status().playbackResponse = null;
   const myPlayId = ++currentPlayId;
   try {
     // 停止播放器
@@ -387,7 +394,20 @@ const unlockDecodedAudio = (platform: Platform, level: string) => {
     deps.env.unlockNac?.();
 };
 
-const getPlaybackItem = async (id: Song["id"], level: string, platform: Platform) => {
+interface PlaybackSource {
+  item?: Pick<PlaybackItem, "url" | "level" | "track_info" | "isTrial">;
+  response?: PlaybackResponse;
+  localQuality?: LocalLibraryQuality;
+}
+
+const getPlaybackItem = async (
+  id: Song["id"],
+  level: string,
+  platform: Platform,
+  signal: AbortSignal,
+  allowLocalLibrary: boolean,
+): Promise<PlaybackSource> => {
+  const lookup = allowLocalLibrary ? deps.env.localLibraryLookup?.() : undefined;
   const spatial = spatialPlaybackCodec(platform, level);
   const hasDecoder = supportsSpatial(platform, level);
   const dolby = dolbyPlaybackCodec(platform, level);
@@ -395,33 +415,58 @@ const getPlaybackItem = async (id: Song["id"], level: string, platform: Platform
   const exactLevels = platform === "qq"
     ? hasDecoder ? [level] : qqDolbyLevels(level, codecs ?? [])
     : [];
+  let exactItem: PlaybackSource["item"];
   // The exact-quality endpoint exposes unencrypted spatial and Dolby resources.
   for (const exactLevel of exactLevels) {
     try {
       const [detail] = await getMusicUrl(id, exactLevel, platform);
+      if (signal.aborted) return {};
       const track = detail?.track_info;
       if (track?.file_url && track.file_quality?.toUpperCase() === exactLevel.toUpperCase()) {
-        return {
+        exactItem = {
           url: track.file_url,
           level: track.file_quality,
           track_info: track,
           isTrial: false,
         };
+        break;
       }
     } catch (error) {
       console.warn("QQ 空间音质取链失败", error);
     }
   }
-  const requested = dolby && platform === "qq" ? "hq"
+  if (signal.aborted) return {};
+  if (exactItem && !lookup) return { item: exactItem };
+
+  const requested = exactItem ? level
+    : dolby && platform === "qq" ? "hq"
     : (dolby && !codecs?.includes(dolby)) || (spatial === "av3a" && !hasDecoder) ? "exhigh"
     : level;
-  const response = await getSongUrl(
-    id,
-    requested,
-    platform,
-    platform === "qq" ? codecs?.filter((codec) => codec !== "ac4" && codec !== "eac3") : undefined,
-  );
-  return response.data?.[0];
+  const requestCodecs = platform === "qq"
+    ? codecs?.filter((codec) => codec !== "ac4" && codec !== "eac3") : undefined;
+  const params = lookup ? songUrlParams(id, requested, platform, requestCodecs) : undefined;
+  let response: PlaybackResponse;
+  try {
+    response = params
+      ? await getSongUrl(id, requested, platform, requestCodecs, params.timestamp)
+      : await getSongUrl(id, requested, platform, requestCodecs);
+  } catch (error) {
+    if (exactItem) return { item: exactItem };
+    throw error;
+  }
+  const item = exactItem ?? response.data[0];
+  const local = lookup && params && !signal.aborted ? await lookup(params, response, signal) : null;
+  if (!local) return { item, response };
+  return {
+    item: {
+      url: local.url,
+      level: local.quality?.level ?? "",
+      track_info: item?.track_info ?? {},
+      isTrial: false,
+    },
+    response,
+    localQuality: local.quality ?? {},
+  };
 };
 
 /**
@@ -436,14 +481,25 @@ const getNormalSongUrl = async (
   playId: number,
   fallbackLevel?: string,
 ): Promise<string | null> => {
+  if (playId !== currentPlayId) return null;
+  playbackLookupController?.abort();
+  const controller = new AbortController();
+  playbackLookupController = controller;
   try {
     const settings = deps.settings();
-    const platform = songPlatform(deps.music().getPlaySongData);
+    const song = deps.music().getPlaySongData;
+    const platform = songPlatform(song);
+    const songKey = songIdentityKey(song);
     const requestedLevel = playbackLevel(settings, platform, deps.env.supportedQQCodecs?.() ?? []);
-    const item = await getPlaybackItem(id, fallbackLevel ?? requestedLevel, platform);
+    const allowLocalLibrary = !fallbackLevel && !song.pc && song.source !== "local" && status.playMode !== "dj";
+    const { item, response, localQuality } = await getPlaybackItem(
+      id, fallbackLevel ?? requestedLevel, platform, controller.signal, allowLocalLibrary,
+    );
+    if (controller.signal.aborted || playId !== currentPlayId ||
+        songKey !== songIdentityKey(deps.music().getPlaySongData)) return null;
+    if (response || !fallbackLevel) status.playbackResponse = response ?? null;
     if (!item?.url) return null;
-    if (playId !== currentPlayId) return null;
-    const songKey = songIdentityKey(deps.music().getPlaySongData);
+    const url = localQuality ? item.url : item.url.replace(/^http:/, "https:");
     const quality: PlaybackQualityState = {
       songKey,
       actualLevel: item.level || null,
@@ -451,11 +507,12 @@ const getNormalSongUrl = async (
       availableLevels: item.track_info?.available_qualities ?? null,
       overrideLevel: null,
       switching: false,
+      ...(localQuality ? { localLibraryQuality: localQuality } : {}),
     };
     status.playbackQuality = quality;
     currentResource = {
       songKey,
-      url: item.url.replace(/^http:/, "https:"),
+      url,
       quality,
     };
     if (item.isTrial) {
@@ -463,15 +520,16 @@ const getNormalSongUrl = async (
         "网易云当前返回试听音频，请检查服务器账号登录状态及 VIP 权益",
       );
     }
-    // 返回歌曲地址，将 http 转换为 https
-    const url: string = item.url.replace(/^http:/, "https:");
     // 更改状态
     if (playNow && url) status.playState = true;
     return url;
   } catch (error) {
-    if (playId === currentPlayId) status.playLoading = false;
+    if (controller.signal.aborted || playId !== currentPlayId) return null;
+    status.playLoading = false;
     console.error("获取歌曲地址遇到错误：" + error);
     throw error;
+  } finally {
+    if (playbackLookupController === controller) playbackLookupController = null;
   }
 };
 
@@ -556,16 +614,17 @@ export const createPlayer = async (
     const online = !playSongData.path && !playSongData.pc && playMode !== "dj";
     const quality = online ? status.playbackQuality : null;
     const actualLevel = quality?.actualLevel;
-    const level =
+    const level = quality?.localLibraryQuality ? actualLevel :
       actualLevel ?? quality?.requestedLevel ??
       (online ? playbackLevel(settings, platform, deps.env.supportedQQCodecs?.() ?? []) : null);
     const dolby = dolbyPlaybackCodec(platform, actualLevel);
     // Safari 的原生 FLAC seek 可能报告正确 currentTime，却播放错误样本。
     // 先解码为 PCM（或精确的 WAV），不能靠歌词时间偏移补偿。
     const spatialCodec = supportsSpatial(platform, level);
-    const preciseFlac = !spatialCodec && deps.env.preferSoftwareFlac?.() === true && guessAudioFormat(src) === "flac";
+    const sourceFormat = quality?.localLibraryQuality?.format ?? guessAudioFormat(src);
+    const preciseFlac = !spatialCodec && deps.env.preferSoftwareFlac?.() === true && sourceFormat === "flac";
     const spatial = spatialCodec ?? (preciseFlac ? "flac" : null);
-    const needsNac = /\.nac(?:[?#]|$)/i.test(src) ||
+    const needsNac = sourceFormat === "nac" || /\.nac(?:[?#]|$)/i.test(src) ||
       (platform === "qq" && level?.toLowerCase() === "nac");
     if (spatial || needsNac) {
       audioPreparation?.abort();
@@ -604,7 +663,7 @@ export const createPlayer = async (
         if (controller.signal.aborted || !isCurrent()) return;
         // Keep native FLAC playback available when a CDN denies the worker's fetch.
         if (spatial === "flac") {
-          preparedFormat = guessAudioFormat(src) ?? "flac";
+          preparedFormat = sourceFormat ?? "flac";
           if (preciseFlac)
             deps.notify.warning("此音源无法完成 FLAC 精确解码，已回退原生播放，跳转可能不准确");
         } else if (!fallbackUrl) {
@@ -665,12 +724,14 @@ export const createPlayer = async (
     status.playSongLyricIndex = -1;
     // blob: 链接没有扩展名,必须显式给 format,否则 Howler 认不出编码直接失败
     const extension = guessAudioFormat(songUrl.startsWith("blob:") ? src : songUrl);
-    const loadedLevel = online ? status.playbackQuality?.actualLevel : null;
+    const loadedQuality = online ? status.playbackQuality : null;
+    const loadedLevel = loadedQuality?.actualLevel;
     const qualityFormat = !extension && loadedLevel && platform === "qq"
       ? qqQualities.find((q) => q.key === loadedLevel.toUpperCase())?.extension
       : undefined;
     const dolbyFormat = dolby === "eac3" ? "dolby" : dolby === "ac4" ? "mp4" : undefined;
-    const format = dolbyFormat ?? preparedFormat ?? extension ?? qualityFormat ??
+    const format = dolbyFormat ?? preparedFormat ?? loadedQuality?.localLibraryQuality?.format ??
+      extension ?? qualityFormat ??
       (songUrl.startsWith("blob:") ? "mp3" : undefined);
     const nativeFlacFallback = spatial === "flac" && !preparedPlayer && !preparedNative;
     player =
@@ -940,6 +1001,7 @@ export const switchPlaybackQuality = async (
     : neteasePlaybackQualities(codecs, spatial).some((level) => level === normalized);
   if (!allowed) return false;
   qualitySwitchController?.abort();
+  playbackLookupController?.abort();
   const controller = new AbortController();
   qualitySwitchController = controller;
   const token = ++currentPlayId;
@@ -958,7 +1020,8 @@ export const switchPlaybackQuality = async (
       const timeout = setTimeout(
         () => finish(new Error("Audio load timed out")),
         supportsSpatial(platform, status.playbackQuality?.actualLevel) ||
-          (deps.env.preferSoftwareFlac?.() && guessAudioFormat(url) === "flac")
+          (deps.env.preferSoftwareFlac?.() &&
+            (status.playbackQuality?.localLibraryQuality?.format ?? guessAudioFormat(url)) === "flac")
           ? 120_000 : 20_000,
       );
       const finish = (error?: Error) => {
@@ -986,9 +1049,12 @@ export const switchPlaybackQuality = async (
       );
     });
   try {
-    const item = await getPlaybackItem(song.id, normalized, platform);
+    const { item, response, localQuality } = await getPlaybackItem(
+      song.id, normalized, platform, controller.signal, true,
+    );
     if (!isCurrent()) return false;
     if (!item?.url) throw new Error("No playable audio for this quality");
+    const url = localQuality ? item.url : item.url.replace(/^http:/, "https:");
     // Capture at the end of the request: the old source may have kept playing meanwhile.
     position = getSeek();
     wasPlaying = status.playState;
@@ -1000,22 +1066,24 @@ export const switchPlaybackQuality = async (
         item.track_info?.available_qualities ?? previous.availableLevels,
       overrideLevel: normalized,
       switching: true,
+      ...(localQuality ? { localLibraryQuality: localQuality } : {}),
     };
     status.playbackQuality = next;
     status.playLoading = true;
     status.playState = wasPlaying;
     replaced = true;
-    await load(item.url.replace(/^http:/, "https:"));
+    await load(url);
     if (!isCurrent()) return false;
+    status.playbackResponse = response ?? null;
     status.playbackQuality = { ...next, switching: false };
     currentResource = {
       songKey,
-      url: item.url.replace(/^http:/, "https:"),
+      url,
       quality: { ...next, switching: false },
     };
     if (item.isTrial) deps.notify.warning("当前音质返回了试听音频");
     const displayLevel = platform === "qq" ? qqPlaybackDisplayLevel : (level: string) => level.toLowerCase();
-    if (item.level && displayLevel(item.level) !== displayLevel(normalized)) {
+    if (!localQuality && item.level && displayLevel(item.level) !== displayLevel(normalized)) {
       deps.notify.info("所选音质不可用，已使用可播放音质");
     }
     return true;
@@ -1338,10 +1406,13 @@ export const soundStop = (): void => {
  * 仅此路径调用 deps.media.clear(),对应旧版 stop → soundStop 的完整终止语义。
  */
 const stopPlayback = (): void => {
+  ++currentPlayId;
   qualitySwitchController?.abort();
   qualitySwitchController = null;
+  playbackLookupController?.abort();
   currentResource = null;
   deps.status().playbackQuality = null;
+  deps.status().playbackResponse = null;
   deps.status().playLoading = false;
   deps.status().playState = false;
   soundStop();

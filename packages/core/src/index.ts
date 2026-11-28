@@ -26,9 +26,11 @@ export * from "./listen-together/sync";
 export * from "./listen-together/client";
 
 export * from "./player/deps";
+export type * from "./player/local-library";
 export * from "./player/engine";
 
 export type {
+  PlaybackResponse,
   QmcTrackInfo,
   QmcInfoSection,
   QmcArtist,

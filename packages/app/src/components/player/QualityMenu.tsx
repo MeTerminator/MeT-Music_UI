@@ -86,8 +86,9 @@ export default function QualityMenu({
   const normalize = (level: string) =>
     platform === "qq" ? level.toUpperCase() : level.toLowerCase();
   const displayLevel = platform === "qq" ? qqPlaybackDisplayLevel : normalize;
+  const localQuality = quality?.localLibraryQuality;
   const actualCodec = dolbyPlaybackCodec(platform, quality?.actualLevel);
-  const actual = quality?.actualLevel && (!actualCodec || codecs.includes(actualCodec))
+  const actual = !localQuality && quality?.actualLevel && (!actualCodec || codecs.includes(actualCodec))
     ? displayLevel(quality.actualLevel) : null;
   const desired = displayLevel(expected);
   const info = useQuery({
@@ -122,11 +123,13 @@ export default function QualityMenu({
       : song.pc
         ? "云盘"
         : "音质"
-    : actual
-      ? platform === "qq"
-        ? (shortLabels[actual] ?? qualityLabel(actual, platform))
-        : qualityLabel(actual, platform)
-      : "音质";
+    : localQuality
+      ? "本地"
+      : actual
+        ? platform === "qq"
+          ? (shortLabels[actual] ?? qualityLabel(actual, platform))
+          : qualityLabel(actual, platform)
+        : "音质";
 
   useEffect(() => {
     setOpen(false);
@@ -184,6 +187,21 @@ export default function QualityMenu({
                 {song.name}
               </p>
             </div>
+            {localQuality ? (
+              <div className="border-b border-[var(--met-border)] px-3 py-2 text-sm text-[var(--met-fg)]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 break-words">
+                    {localQuality.label ?? (localQuality.level ? qualityLabel(localQuality.level, platform) : "本地音源")}
+                  </span>
+                  <span className="shrink-0 text-xs text-[var(--met-primary)]">当前使用 · 本地</span>
+                </div>
+                {localQuality.level || localQuality.format ? (
+                  <div className="break-words text-xs text-[var(--met-fg-dim)]">
+                    {[localQuality.level, localQuality.format?.toUpperCase()].filter(Boolean).join(" · ")}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <div className="max-h-72 overflow-y-auto py-1">
               {levels.map((level) => {
                 const current = level === actual;
