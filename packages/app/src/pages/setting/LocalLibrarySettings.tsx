@@ -96,8 +96,8 @@ export function LocalLibrarySettings() {
       <details className="rounded-lg border border-[var(--met-border)] bg-[var(--met-bg-elevated)] px-5 py-4">
         <summary className="cursor-pointer text-base font-medium text-[var(--met-fg)]">接入文档</summary>
         <div className="mt-3 space-y-3 text-sm leading-6 text-[var(--met-fg-dim)]">
-          <p>HTTP 接入只需填写接口 URL，例如 <code>http://127.0.0.1:8765/api/library/playback</code>。启用后，播放器在切歌或切换音质时先请求 <code>/api/web/song/url/v1</code>，再向填写的地址发起 <code>POST</code>，请求头为 <code>Content-Type: application/json</code>。</p>
-          <p>JSON 请求体包含原 v1 查询参数、完整的 <code>data</code> 和 <code>code</code>，以及本地音质偏好 <code>prefer_local_quality</code>。<code>codecs</code> 随原 v1 请求传入，示例以空 <code>data</code> 缩写。</p>
+          <p>HTTP 接入只需填写接口 URL，例如 <code>http://127.0.0.1:8765/api/library/playback</code>。启用后，播放器在切歌或切换音质时先请求歌曲播放链接，再向填写的地址发起 <code>POST</code>，请求头为 <code>Content-Type: application/json</code>。</p>
+          <p>JSON 请求体包含原歌曲播放链接查询参数、完整的 <code>data</code> 和 <code>code</code>，以及本地音质偏好 <code>prefer_local_quality</code>。<code>codecs</code> 随原歌曲播放链接请求传入，示例以空 <code>data</code> 缩写。</p>
           <pre className="overflow-x-auto rounded-lg bg-[var(--met-bg)] p-3 text-xs">{requestExample}</pre>
           <p>命中时返回 HTTP 200 和以下 JSON。可通过 <code>quality.level</code> 标识实际音质，通过 <code>label</code> 提供显示名称，通过 <code>format</code> 指定文件格式。播放 URL 建议使用绝对地址。相对地址以接口 URL 或调用 Hook 的页面 URL 为基准。无文件扩展名时请提供 <code>format</code>。</p>
           <pre className="overflow-x-auto rounded-lg bg-[var(--met-bg)] p-3 text-xs">{responseExample}</pre>
