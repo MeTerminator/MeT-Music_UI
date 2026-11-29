@@ -43,6 +43,17 @@ test("换曲独立选择 TMH、NLP 和本地回退", async ({ page }) => {
   expect(wrapped.timed).toEqual(["然后是场空 加", "上不死的心痛"]);
   expect(wrapped.plain.length).toBeGreaterThan(1);
   expect(wrapped.plain.join("")).toBe(wrapped.timed.join(""));
+  const syllables = await page.evaluate(async () => {
+    const url = "/app/src/components/player/wave/cues.ts";
+    const { splitForPlayback } = await import(url);
+    const words = ["Hello ", "won", "der", "ful ", "today"];
+    const [cue] = splitForPlayback([{
+      start: 1, end: 6, text: words.join(""), words,
+      times: [[1, 2], [2, 3], [3, 3.5], [3.5, 4], [4, 6]],
+    }], 10, 525);
+    return { rows: cue.text.trim().split("\n").map((row: string) => row.trim()), starts: cue.rowStarts };
+  });
+  expect(syllables).toEqual({ rows: ["Hello", "wonderful", "today"], starts: [1, 2, 4] });
   for (const [ms, expected] of [[20249, ""], [20250, halves[0]], [26699, halves[0]],
     [26700, halves.join("")], [29500, halves.join("")], [30000, ""], [21000, halves[0]], [31000, "春风又来"], [32999, "春风又来"], [33000, "春风又来"]] as const) {
     await page.evaluate(value => (window as unknown as DebugWindow).__debugStores!.status.setState({playSeekMs:value}), ms);

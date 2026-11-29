@@ -413,7 +413,7 @@ test("local library uses the exact HTTP endpoint, then prefers injected hooks an
   await editLibrary();
   const apiInput = page.getByRole("textbox", { name: "本地曲库 API 地址" });
   await expect(apiInput).toHaveAccessibleDescription(/只填.*完整 URL.*POST 的 JSON 请求体/);
-  await expect(page.getByText("v7.2.3", { exact: true })).toBeVisible();
+  await expect(page.getByText("v7.3.0", { exact: true })).toBeVisible();
   await apiInput.fill(endpoint);
   await page.getByRole("switch", { name: "启用本地曲库" }).click();
   await page.getByRole("switch", { name: "优先播放本地音质" }).click();
