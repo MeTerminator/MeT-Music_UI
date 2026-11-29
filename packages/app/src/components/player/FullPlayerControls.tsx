@@ -298,7 +298,7 @@ export default function FullPlayerControls({
 
   return (
     <div
-      className={`absolute bottom-0 left-0 z-20 w-full transition-opacity duration-300 ${
+      className={`met-no-drag absolute bottom-0 left-0 z-20 w-full transition-opacity duration-300 ${
         playerControlShow ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
       onMouseEnter={onKeepVisible}

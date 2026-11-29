@@ -1049,7 +1049,7 @@ function FullPlayerInner({ wave, onWaveChange }: { wave: boolean; onWaveChange: 
         </div>
 
         {/* 分页区(无歌词时只有第一页,不显示圆点) */}
-        {wave ? <div className="flex-1" /> : <div
+        {wave ? <div className="met-drag flex-1" /> : <div
           ref={pagerRef}
           onScroll={onPagerScroll}
           className="relative z-10 flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -1142,7 +1142,7 @@ function FullPlayerInner({ wave, onWaveChange }: { wave: boolean; onWaveChange: 
   // ===================== 桌面(md+)左右分栏布局 =====================
   return (
     <div
-      className="fixed inset-0 z-40 select-none overflow-hidden"
+      className={`fixed inset-0 z-40 select-none overflow-hidden ${wave ? "met-drag" : ""}`}
       style={{ ...rootStyle, cursor: playerControlShow ? "auto" : "none" }}
       onMouseMove={pokeControls}
       // 触屏设备不挂 mouseleave:模拟出的 mouseleave 会把控制条藏掉,
@@ -1154,7 +1154,7 @@ function FullPlayerInner({ wave, onWaveChange }: { wave: boolean; onWaveChange: 
 
       {/* ===== 顶部菜单:歌词视图三态切换 + 关闭(随控制条显隐) ===== */}
       <div
-        className={`absolute left-0 top-0 z-20 flex w-full items-center justify-between p-5 transition-opacity duration-300 ${
+        className={`met-no-drag absolute left-0 top-0 z-20 flex w-full items-center justify-between p-5 transition-opacity duration-300 ${
           playerControlShow ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       >

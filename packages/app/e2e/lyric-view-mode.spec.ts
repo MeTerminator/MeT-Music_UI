@@ -122,6 +122,9 @@ test("波纹歌词跟随全屏进度，底部控制栏可用，关闭后恢复�
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   const canvas = page.locator(".fixed.inset-0.z-40 canvas[aria-hidden=true]");
   await expect(canvas).toHaveCSS("opacity", "1");
+  const dragRegion = page.locator(".fixed.inset-0.z-40.met-drag");
+  await expect(dragRegion).toHaveCount(1);
+  await expect(dragRegion.locator(".met-no-drag").filter({ has: toggle })).toHaveCount(1);
   await seedLyric(page);
   await page.evaluate(() => (window as unknown as DebugWindow).__debugStores!.status.setState({
     playState: false, playSeekMs: 17500,
@@ -129,9 +132,11 @@ test("波纹歌词跟随全屏进度，底部控制栏可用，关闭后恢复�
   await expect(canvas.locator("..").getByText("这是第 3 行歌词", { exact: true })).toBeAttached();
   await page.mouse.move(300, 600);
   const controls = page.getByTestId("full-player-controls");
+  await expect(dragRegion.locator(".met-no-drag").filter({ has: controls })).toHaveCount(1);
   await controls.getByTitle("歌词延后 10ms").click();
   await expect(controls.getByTitle("歌词时间平移(点击归零)")).toHaveText("+10ms");
   await toggle.click();
   await expect(canvas).toHaveCount(0);
+  await expect(dragRegion).toHaveCount(0);
   await expect(page.getByTestId("full-player-lyrics")).toBeVisible();
 });
