@@ -55,3 +55,7 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:7102/api pnpm dev
 ```
 
 网易云系统账号的扫码登录脚本和部署配置见后端 README，系统 Cookie 不会保存到浏览器。
+
+### 波纹歌词的原版时序
+
+波纹歌词通过 MeT-Music_Backend 的同源接口 `/api/web/player/qq-wave/<歌曲标识>` 获取节拍和整行歌词。开发预览默认代理到生产后端，也可用 `VITE_API_PROXY_TARGET` 指向本地后端。能放下一行的整句一次显示；需要换行时，按拆出各行的词时间依次显示。

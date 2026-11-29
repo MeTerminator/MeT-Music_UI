@@ -107,3 +107,31 @@ test("歌词视图三态:图标循环切换且两栏宽度随之伸缩", async (
   expect(mid[0]).toBeGreaterThan(0);
   expect(mid[0]).toBeLessThan(both[0]);
 });
+
+test("波纹歌词跟随全屏进度，底部控制栏可用，关闭后恢复原布局", async ({ page }) => {
+  await seedPlayback(page);
+  await page.route("http://localhost:3000/api/**", route => route.fulfill({ json: {
+    code: 200, source: "network", lrc: "[00:00]这是第 1 行歌词\n[00:08]这是第 2 行歌词\n[00:16]这是第 3 行歌词",
+    lrctrans: "", qrc: "", qrctrans: "", qrcroma: "",
+  } }));
+  await page.goto("/app/#/");
+  await page.waitForFunction(() => !!(window as unknown as DebugWindow).__debugStores);
+  await seedLyric(page);
+  const toggle = page.getByRole("button", { name: "波纹歌词" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const canvas = page.locator(".fixed.inset-0.z-40 canvas[aria-hidden=true]");
+  await expect(canvas).toHaveCSS("opacity", "1");
+  await seedLyric(page);
+  await page.evaluate(() => (window as unknown as DebugWindow).__debugStores!.status.setState({
+    playState: false, playSeekMs: 17500,
+  }));
+  await expect(canvas.locator("..").getByText("这是第 3 行歌词", { exact: true })).toBeAttached();
+  await page.mouse.move(300, 600);
+  const controls = page.getByTestId("full-player-controls");
+  await controls.getByTitle("歌词延后 10ms").click();
+  await expect(controls.getByTitle("歌词时间平移(点击归零)")).toHaveText("+10ms");
+  await toggle.click();
+  await expect(canvas).toHaveCount(0);
+  await expect(page.getByTestId("full-player-lyrics")).toBeVisible();
+});

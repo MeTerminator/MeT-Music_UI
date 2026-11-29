@@ -150,6 +150,8 @@ export const noopMediaSession: MediaSessionAdapter = {
 /** 环境能力(浏览器/Electron 差异全部收敛在这里) */
 /** 播放控制公共接口，由 Howler 或 NAC AudioWorklet 实现。 */
 export interface PlayerAudio {
+  /** Optional read-only branch point for playback visualization. */
+  analysisOutput?(): AudioNode | null;
   on(event: string, callback: (...args: any[]) => void): unknown;
   once(event: string, callback: (...args: any[]) => void): unknown;
   off(event: string, callback?: (...args: any[]) => void): unknown;

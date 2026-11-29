@@ -2,6 +2,8 @@ import { getAlbumPageId } from "@/lib/album";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { prepareAmllLines, songIdentityKey, songPlatform } from "@met/core";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -25,6 +27,7 @@ import {
 } from "@applemusic-like-lyrics/core";
 import "@applemusic-like-lyrics/core/style.css";
 import {
+  AudioWaveform,
   Captions,
   CaptionsOff,
   ChevronDown,
@@ -51,6 +54,8 @@ import { ConfiguredLyricPlayer } from "./ConfiguredLyricPlayer";
 import PlayerCover from "./PlayerCover";
 import CircularCover from "./CircularCover";
 import { useSongMoreItems } from "./songMenu";
+
+const WaveLyrics = lazy(() => import("./wave/WaveLyrics"));
 
 /** 歌词区上下渐隐遮罩(对齐旧 AMLyric.vue / Lyric.vue) */
 const LYRIC_MASK =
@@ -266,6 +271,7 @@ export default function FullPlayer() {
   // Apple Music 式抽屉过渡:打开从底部滑入(CSS animation,挂载即自动播放,
   // 不依赖 rAF/JS 时序),关闭用 transition 下收、transitionend 后才卸载
   // (mounted 延迟到退场结束,保证 Inner 的副作用最终仍随卸载清理)
+  const [wave, setWave] = useState(false);
   const [mounted, setMounted] = useState(showFullPlayer);
 
   useEffect(() => {
@@ -293,12 +299,13 @@ export default function FullPlayer() {
         }
       }}
     >
-      <FullPlayerInner />
+      <FullPlayerInner wave={wave} onWaveChange={setWave} />
     </div>
   );
 }
 
-function FullPlayerInner() {
+function FullPlayerInner({ wave, onWaveChange }: { wave: boolean; onWaveChange: (value: boolean) => void }) {
+  const duration = useStatusStore(s => s.playTimeData.duration);
   const coverBackground = useStatusStore((s) => s.coverBackground);
   const coverTheme = useStatusStore((s) => s.coverTheme);
   const playState = useStatusStore((s) => s.playState);
@@ -979,6 +986,24 @@ function FullPlayerInner() {
     "--fp-primary-rgb": primaryRgb,
   } as CSSProperties;
 
+  const effectButton = (
+    <button type="button" aria-label="波纹歌词" aria-pressed={wave}
+      title={wave ? "关闭波纹歌词" : "开启波纹歌词"}
+      className={`flex ${isMobile ? "h-11 w-11" : "h-9 w-9"} cursor-pointer items-center justify-center rounded-full text-[rgba(var(--fp-main-rgb),0.75)] hover:bg-[rgba(var(--fp-main-rgb),0.14)] aria-pressed:bg-[rgba(var(--fp-main-rgb),0.2)]`}
+      onClick={() => onWaveChange(!wave)}>
+      <AudioWaveform size={18} aria-hidden="true" />
+    </button>
+  );
+  const sceneNode = wave ? (
+    <Suspense fallback={null}>
+      <WaveLyrics qqKey={songPlatform(playSongData) === "qq" && playSongData.source !== "local" &&
+          !playSongData.path && !playSongData.pc ? String(playSongData.mid || playSongData.id) : undefined}
+        lyrics={playSongLyric} title={playSongData.name || playSongData.title || ""} duration={duration}
+        timeMs={playSeekMs - lyricsShiftMs} cover={amllAlbum}
+        playback={{ time: playSeekMs / 1000, playing: playState && !playBuffering, revision: playSeekRevision }} />
+    </Suspense>
+  ) : backgroundNode;
+
   // ===================== 窄屏(手机)两页式布局,参考 Apple Music =====================
   // 第一页:大封面 + 歌曲信息;第二页:左上小封面 + 右上歌曲信息 + 下方歌词。
   // 横向 scroll-snap 分页(原生惯性/回弹,无需手写拖拽),底部圆点可点跳页;
@@ -990,10 +1015,11 @@ function FullPlayerInner() {
         style={rootStyle}
       >
         <style>{FULL_PLAYER_CSS}</style>
-        {backgroundNode}
+        {sceneNode}
 
         {/* 顶部条:收起 + 抓手 + 更多操作 */}
         <div className="relative z-20 flex shrink-0 items-center justify-between px-4 pb-2 pt-[calc(env(safe-area-inset-top,0px)+12px)]">
+          <div className="flex items-center">
           <button
             type="button"
             className={mobileIconBtnCls}
@@ -1003,6 +1029,8 @@ function FullPlayerInner() {
           >
             <ChevronDown size={22} aria-hidden="true" />
           </button>
+          {effectButton}
+          </div>
           <span
             className="h-1 w-9 rounded-full bg-[rgba(var(--fp-main-rgb),0.35)]"
             aria-hidden
@@ -1021,7 +1049,7 @@ function FullPlayerInner() {
         </div>
 
         {/* 分页区(无歌词时只有第一页,不显示圆点) */}
-        <div
+        {wave ? <div className="flex-1" /> : <div
           ref={pagerRef}
           onScroll={onPagerScroll}
           className="relative z-10 flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -1079,10 +1107,10 @@ function FullPlayerInner() {
               <div className="min-h-0 flex-1">{lyricNode}</div>
             </section>
           )}
-        </div>
+        </div>}
 
         {/* 页码圆点(点按跳页) */}
-        {hasLyricArea && (
+        {!wave && hasLyricArea && (
           <div className="relative z-20 flex shrink-0 items-center justify-center gap-0">
             {[0, 1].map((i) => (
               <button
@@ -1122,7 +1150,7 @@ function FullPlayerInner() {
       onMouseLeave={isTouch ? undefined : hideControls}
     >
       <style>{FULL_PLAYER_CSS}</style>
-      {backgroundNode}
+      {sceneNode}
 
       {/* ===== 顶部菜单:歌词视图三态切换 + 关闭(随控制条显隐) ===== */}
       <div
@@ -1130,7 +1158,7 @@ function FullPlayerInner() {
           playerControlShow ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
-        <div>
+        <div className="flex items-center">
           {hasLyricArea && (
             <button
               type="button"
@@ -1139,16 +1167,18 @@ function FullPlayerInner() {
                 LYRIC_VIEW_META[LYRIC_VIEW_META[viewMode].next].label
               })`}
               aria-label={`歌词视图:${LYRIC_VIEW_META[viewMode].label}`}
-              onClick={() =>
+              onClick={() => {
+                onWaveChange(false);
                 useStatusStore.setState({
                   lyricViewMode: LYRIC_VIEW_META[viewMode].next,
-                })
-              }
+                });
+              }}
             >
               {/* key 让图标随模式重播一次淡入缩放,切换有反馈 */}
               <LyricViewIcon key={viewMode} mode={viewMode} />
             </button>
           )}
+          {effectButton}
         </div>
         {/* 浏览器全屏时隐藏(对照旧 FullPlayer.vue 顶部 n-icon v-if="!screenfullStatus") */}
         {!isFullscreen && (
@@ -1167,7 +1197,7 @@ function FullPlayerInner() {
           三态之间靠「封面栏宽度」一个量驱动:歌词栏是 flex-1,宽度由它反推,
           于是两栏同步伸缩。两栏都常驻挂载(不 mount/unmount),否则没有退场动画;
           淡出比宽度收拢更快,收到 0 之前内容已经透明,不会看到被压扁的一瞬。 */}
-      <div className="relative z-10 flex h-full w-full items-center">
+      {!wave && <div className="relative z-10 flex h-full w-full items-center">
         {/* 左半:大封面 + 歌曲信息(仅歌词模式下宽度收到 0 并淡出) */}
         <div
           className="relative h-full shrink-0 overflow-hidden"
@@ -1261,7 +1291,7 @@ function FullPlayerInner() {
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
       {/* ===== 底部:悬浮控制条 ===== */}
       <FullPlayerControls

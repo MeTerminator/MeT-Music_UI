@@ -82,6 +82,15 @@ export const configurePlayer = (d: PlayerDeps): void => {
 /** 当前 Howl 实例(对应旧 window.$player;可能为 null) */
 export const getPlayerInstance = (): PlayerAudio | null => player;
 
+/** Resolve the active sound again after Howler replaces its node on load/seek. */
+export function getPlaybackAnalysisSource(): AudioNode | HTMLMediaElement | null {
+  if (player?.analysisOutput) return player.analysisOutput();
+  const sounds = (player as (PlayerAudio & {
+    _sounds?: { _paused: boolean; _node?: AudioNode | HTMLMediaElement }[];
+  }) | null)?._sounds;
+  return (sounds?.find(sound => !sound._paused) ?? sounds?.[0])?._node ?? null;
+}
+
 // ---
 // 记忆播放位置
 // ---
@@ -1691,12 +1700,11 @@ const getSongLyricData = async (
     if (!isCurrent()) return;
     const lyricData =
       lyricResponse?.lrc || lyricResponse?.yrc || lyricResponse?.qrc;
-    if (lyricData) {
-      let ttmlLyricResponse = null;
-      if (settings.useAMttmlDB) {
-        ttmlLyricResponse = await getAMttmlLyric(data?.id, songPlatform(data));
-      }
-      if (!isCurrent()) return;
+    const ttmlLyricResponse = settings.useAMttmlDB
+      ? await getAMttmlLyric(data.id, songPlatform(data)).catch(() => null)
+      : null;
+    if (!isCurrent()) return;
+    if (lyricData || (ttmlLyricResponse && "content" in ttmlLyricResponse && ttmlLyricResponse.content)) {
       const result = await parseLyric(
         lyricResponse,
         ttmlLyricResponse,

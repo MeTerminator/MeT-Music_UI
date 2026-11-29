@@ -214,6 +214,10 @@ export class PcmStreamAudio implements PlayerAudio {
     throw new Error('浏览器无法建立 PCM 音频输出');
   }
 
+  analysisOutput(): AudioNode | null {
+    return this.node;
+  }
+
   private disconnectOutput(): void {
     if (this.node) {
       this.node.port.postMessage({ type: 'dispose' } satisfies PlaybackCommand);
