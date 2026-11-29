@@ -303,7 +303,9 @@ export class WaveScene {
     if (backdrop) this.layers.push(this.textLayer(backdrop,'Key',0));
     lines.forEach((text,i) => {
       if (!text) return;
-      this.layers.push(this.textLayer(text,'Normal',i-(lines.length-1)/2));
+      const layer = this.textLayer(text,'Normal',i-(lines.length-1)/2);
+      layer.start = cue?.rowStarts?.[i];
+      this.layers.push(layer);
     });
   }
   draw(time,force=false) {
@@ -347,8 +349,20 @@ export class WaveScene {
     this.captureLayers();
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     const {age,interval}=this.state;
-    const {phase,elapsed,duration}=this.state.cue?.intro ? {phase:1,elapsed:0,duration:1} : lyricAnimation(age,interval);
+    const cue = this.state.cue;
+    const lastStart = Math.max(cue?.start ?? 0, ...(cue?.rowStarts ?? []));
+    const timeInSong = (cue?.start ?? 0) + age;
+    const sharedExit = cue?.rowStarts && lyricAnimation(timeInSong-lastStart, cue.end-lastStart);
+    const baseAnimation=cue?.intro ? {phase:1,elapsed:0,duration:1} : lyricAnimation(age,interval);
     for(const l of this.layers){
+      if (l.start != null && timeInSong < l.start) continue;
+      let animation = baseAnimation;
+      if (cue?.rowStarts) {
+        const start = l.start ?? cue.start;
+        const entry = lyricAnimation(timeInSong-start, cue.end-start);
+        animation = sharedExit.phase === 2 ? sharedExit : entry.phase === 0 ? entry : {phase:1,elapsed:0,duration:1};
+      }
+      const {phase,elapsed,duration} = animation;
       const {p,u}=this.programs[phases[l.type][phase]];
       gl.useProgram(p);gl.bindTexture(gl.TEXTURE_2D,l.tex);
       const scale=Math.min(width/1920,height/1080);

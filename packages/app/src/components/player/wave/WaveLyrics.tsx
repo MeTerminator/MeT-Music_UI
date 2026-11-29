@@ -114,7 +114,10 @@ export default function WaveLyrics({ lyrics, qqKey, title, timeMs, playback, dur
       background: `linear-gradient(100deg, ${colors[3]}, ${colors[1]})`,
     }}>
       <span className={ready ? "sr-only" : "max-w-[72%] whitespace-pre-line text-center text-[clamp(24px,5.7vw,109px)]"}
-        style={{ color: colors[2], fontFamily: "TekSerif, serif" }}>{cue?.text}</span>
+        style={{ color: colors[2], fontFamily: "TekSerif, serif" }}>{cue?.rowStarts ? cue.text.split("\n").map((line, i) => (
+          <span key={i} className="block" aria-hidden={time < cue.rowStarts![i]}
+            style={{visibility: time < cue.rowStarts![i] ? "hidden" : "visible"}}>{line}</span>
+        )) : cue?.text}</span>
       <canvas aria-hidden="true" ref={canvas} className="absolute inset-0 h-full w-full" style={{opacity: ready ? 1 : 0}} />
     </div>
   );

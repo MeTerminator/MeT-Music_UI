@@ -21,6 +21,10 @@ export function lineBlocks(source: WaveCue[], duration: number): WaveCue[] {
     const last = blocks.at(-1);
     if (last && last.start === row.start) {
       if (!last.text.split("\n").includes(row.text)) {
+        if (last.rowStarts || row.rowStarts) {
+          last.rowStarts = [...(last.rowStarts ?? last.text.split("\n").map(() => last.start)),
+            ...(row.rowStarts ?? row.text.split("\n").map(() => row.start))];
+        }
         last.text += "\n" + row.text;
         last.words.push("\n", ...row.words);
       }
@@ -119,31 +123,31 @@ export function splitForPlayback(source: WaveCue[], duration: number, width: num
       const times = cue.times?.[index];
       return { from, to: offset, times };
     });
-    function boundary(pos: number, ending: boolean) {
-      const span = spans.find(s => ending ? pos > s.from && pos <= s.to : pos >= s.from && pos < s.to);
+    function boundary(pos: number) {
+      const span = spans.find(s => pos >= s.from && pos < s.to);
       if (span?.times) {
         const [start, stop] = span.times;
         if (Number.isFinite(start) && Number.isFinite(stop) && stop >= start) {
           let fraction = (pos - span.from) / (span.to - span.from);
-          if (ending && !cue.text.slice(pos, span.to).trim()) fraction = 1;
-          if (!ending && !cue.text.slice(span.from, pos).trim()) fraction = 0;
+          if (!cue.text.slice(span.from, pos).trim()) fraction = 0;
           return Math.min(end, Math.max(cue.start, start + (stop - start) * fraction));
         }
       }
       return cue.start + (end - cue.start) * pos / cue.text.length;
     }
-    const group: WaveCue[] = [];
+    const lines: string[] = [];
+    const rowStarts: number[] = [];
     let cursor = 0;
     for (const words of parts) {
       const text = words.join("");
       const from = cue.text.indexOf(text, cursor);
       cursor = from + text.length;
       if (!text.trim()) continue;
-      const start = boundary(from + text.length - text.trimStart().length, false);
-      const stop = boundary(from + text.trimEnd().length, true);
-      if (stop > start) group.push({ start, end: stop, words, text });
+      const start = boundary(from + text.length - text.trimStart().length);
+      lines.push(text);
+      rowStarts.push(Math.max(rowStarts.at(-1) ?? cue.start, start));
     }
-    return group;
+    return [{ ...cue, text: lines.join("\n"), end, rowStarts }];
   });
   return lineBlocks(split, duration);
 }

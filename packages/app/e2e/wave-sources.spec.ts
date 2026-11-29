@@ -26,7 +26,7 @@ test("换曲独立选择 TMH、NLP 和本地回退", async ({ page }) => {
   }, id);
   await select("1001");
   await page.getByRole("button", {name:"波纹歌词"}).click();
-  const caption = page.locator(".met-fp-in canvas[aria-hidden=true]").locator("..").locator("span");
+  const caption = page.locator(".met-fp-in canvas[aria-hidden=true]").locator("..").locator(":scope > span");
   await expect(caption).toHaveJSProperty("textContent", "原版分组\n第二行");
   await page.evaluate(() => (window as unknown as DebugWindow).__debugStores!.status.setState({playSeekMs:6000}));
   await expect(caption).toHaveJSProperty("textContent", "原版分组\n第二行");
@@ -44,9 +44,11 @@ test("换曲独立选择 TMH、NLP 和本地回退", async ({ page }) => {
   expect(wrapped.plain.length).toBeGreaterThan(1);
   expect(wrapped.plain.join("")).toBe(wrapped.timed.join(""));
   for (const [ms, expected] of [[20249, ""], [20250, halves[0]], [26699, halves[0]],
-    [26700, halves[1]], [29500, ""], [21000, halves[0]], [31000, "春风又来"], [32999, "春风又来"], [33000, "春风又来"]] as const) {
+    [26700, halves.join("")], [29500, halves.join("")], [30000, ""], [21000, halves[0]], [31000, "春风又来"], [32999, "春风又来"], [33000, "春风又来"]] as const) {
     await page.evaluate(value => (window as unknown as DebugWindow).__debugStores!.status.setState({playSeekMs:value}), ms);
-    await expect(caption).toHaveText(expected);
+    await expect.poll(() => caption.evaluate(el => Array.from(el.children).length
+      ? Array.from(el.children).filter(row => getComputedStyle(row).visibility === "visible").map(row => row.textContent).join("")
+      : el.textContent)).toBe(expected);
   }
   const response = page.waitForResponse(r => r.url().endsWith("/qq-wave/1002"));
   await select("1002");

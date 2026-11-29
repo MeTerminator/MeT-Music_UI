@@ -4,6 +4,7 @@ export interface WaveCue {
   text: string;
   words: string[];
   times?: [number, number][];
+  rowStarts?: number[];
   intro?: boolean;
 }
 export const defaultColors: string[];
