@@ -50,8 +50,8 @@ export const qqQualities = [
   },
   {
     "key": "Q360V4",
-    "label": "臻品全景声 3.0",
-    "codec": null,
+    "label": "臻品全景声 4.0",
+    "codec": "vorbis-16ch",
     "extension": "ogg"
   },
   {

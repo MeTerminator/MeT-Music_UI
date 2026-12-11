@@ -88,8 +88,8 @@ test("全局设置提供前端已适配的 QQ 和网易云播放音质并保存�
   await expect(qqList.getByRole("option", { name: /DTS:X/ })).toBeAttached();
   await expect(qqList.getByRole("option", { name: "NAC 品质", exact: true })).toBeEnabled();
   await expect(qqList.getByRole("option", { name: "臻品全景声 7.1.4", exact: true })).toBeEnabled();
-  await qqList.getByRole("option", { name: "臻品全景声 3.0", exact: true }).click();
-  await expect(qq).toContainText("臻品全景声 3.0");
+  await qqList.getByRole("option", { name: "臻品全景声 4.0", exact: true }).click();
+  await expect(qq).toContainText("臻品全景声 4.0");
 
   const netease = page.getByRole("combobox", { name: "网易云音乐音质选择" });
   await netease.click();
@@ -104,7 +104,7 @@ test("全局设置提供前端已适配的 QQ 和网易云播放音质并保存�
   await page.getByRole("button", { name: "设置", exact: true }).first().click();
   await page.getByRole("navigation", { name: "设置分类" })
     .getByRole("button", { name: "播放", exact: true }).click();
-  await expect(qq).toContainText("臻品全景声 3.0");
+  await expect(qq).toContainText("臻品全景声 4.0");
   await expect(netease).toContainText("沉浸环绕声");
 });
 
